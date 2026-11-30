@@ -83,16 +83,13 @@ function mangaSlug(title) {
     .replace(/^-+|-+$/g, "");
 }
 
-function jsonResponse(data, status = 200) {
+function makeJsonReply(data, status = 200) {
   const body = JSON.stringify(data);
-  return new Response(body, {
-    status,
-    headers: { ...CORS_HEADERS, "Content-Length": String(Buffer.byteLength(body)) },
-  });
+  return { status, body, headers: { ...CORS_HEADERS, "Content-Length": String(Buffer.byteLength(body)) } };
 }
 
-function errorResponse(msg, status = 502) {
-  return jsonResponse({ error: msg }, status);
+function errorReply(msg, status = 502) {
+  return makeJsonReply({ error: msg }, status);
 }
 
 async function handleFetch(params) {
@@ -100,43 +97,43 @@ async function handleFetch(params) {
 
   if (mode === "search") {
     const q = params.get("q") || "";
-    if (!q.trim()) return jsonResponse({ results: [] });
+    if (!q.trim()) return makeJsonReply({ results: [] });
     try {
       const html = await mangaparkFetch(`${BASE}/search?q=${encodeURIComponent(q.trim())}`).then((r) => r.text());
-      return jsonResponse({ results: parseSearch(html) });
+      return makeJsonReply({ results: parseSearch(html) });
     } catch (err) {
-      return errorResponse(`Search error: ${err.message}`);
+      return errorReply(`Search error: ${err.message}`);
     }
   }
 
   if (mode === "chapters") {
     const slug = params.get("slug") || mangaSlug(params.get("title") || "");
-    if (!slug) return jsonResponse({ chapters: [], total: "0" });
+    if (!slug) return makeJsonReply({ chapters: [], total: "0" });
     try {
       const html = await mangaparkFetch(
         `${BASE}/manga/${slug}/chapters?lang=EN&offset=0`,
         { "X-Requested-With": "XMLHttpRequest" }
       ).then((r) => r.text());
       const { chapters, total } = parseChapters(html);
-      return jsonResponse({ chapters, total });
+      return makeJsonReply({ chapters, total });
     } catch (err) {
-      return errorResponse(`Chapters error: ${err.message}`);
+      return errorReply(`Chapters error: ${err.message}`);
     }
   }
 
   if (mode === "pages") {
     const slug = params.get("slug") || mangaSlug(params.get("title") || "");
     const chapter = params.get("chapter") || "1";
-    if (!slug || !chapter) return jsonResponse({ pages: [] });
+    if (!slug || !chapter) return makeJsonReply({ pages: [] });
     try {
       const html = await mangaparkFetch(`${BASE}/read/${slug}/en/chapter-${chapter}`).then((r) => r.text());
-      return jsonResponse({ pages: parsePages(html) });
+      return makeJsonReply({ pages: parsePages(html) });
     } catch (err) {
-      return errorResponse(`Pages error: ${err.message}`);
+      return errorReply(`Pages error: ${err.message}`);
     }
   }
 
-  return jsonResponse({ error: "Unknown mode" }, 400);
+  return makeJsonReply({ error: "Unknown mode" }, 400);
 }
 
 function parseBody(request) {
@@ -169,13 +166,9 @@ const server = http.createServer(async (req, res) => {
   // Main fetch endpoint
   if (path === "/fetch" && req.method === "GET") {
     try {
-      const data = await handleFetch(url.searchParams);
-      const body = JSON.stringify(data);
-      res.writeHead(data.error ? 502 : 200, {
-        ...CORS_HEADERS,
-        "Content-Length": String(Buffer.byteLength(body)),
-      });
-      res.end(body);
+      const reply = await handleFetch(url.searchParams);
+      res.writeHead(reply.status, reply.headers);
+      res.end(reply.body);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Internal error";
       const body = JSON.stringify({ error: msg });
