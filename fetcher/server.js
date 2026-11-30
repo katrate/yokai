@@ -20,7 +20,7 @@ async function scrape(url, extraHeaders) {
     const params = new URLSearchParams({
       key: SCRAPFLY_KEY,
       url,
-      proxy_pool: "residential_safe",
+      proxy_pool: "public_datacenter_pool",
       country: "US",
     });
     if (extraHeaders) {
