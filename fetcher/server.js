@@ -151,14 +151,37 @@ async function handleFetch(params) {
   if (mode === "chapters") {
     const slug = params.get("slug") || mangaSlug(params.get("title") || "");
     if (!slug) return makeJsonReply({ chapters: [], total: "0" });
+    const offset = parseInt(params.get("offset") || "0", 10);
+    const perPage = 196;
     try {
-      const res = await scrape(
-        `${BASE}/manga/${slug}/chapters?lang=EN&offset=0`,
+      // Fetch the first page to determine total chapter count.
+      const firstUrl = `${BASE}/manga/${slug}/chapters?lang=EN&offset=0`;
+      const firstRes = await scrape(
+        firstUrl,
         { "X-Requested-With": "XMLHttpRequest", Accept: "text/html" }
       );
-      const html = await res.text();
-      const { chapters, total } = parseChapters(html);
-      return makeJsonReply({ chapters, total });
+      const firstHtml = await firstRes.text();
+      const { chapters: firstChapters, total } = parseChapters(firstHtml);
+
+      // Merge all pages until we have every chapter.
+      const allChapters = [...firstChapters];
+      let cursor = perPage;
+      while (cursor < Number(total)) {
+        try {
+          const pageRes = await scrape(
+            `${BASE}/manga/${slug}/chapters?lang=EN&offset=${cursor}`,
+            { "X-Requested-With": "XMLHttpRequest", Accept: "text/html" }
+          );
+          const pageHtml = await pageRes.text();
+          const { chapters: pageChapters } = parseChapters(pageHtml);
+          if (pageChapters.length) allChapters.push(...pageChapters);
+        } catch (pageErr) {
+          console.warn(`Mangapark chapters page offset=${cursor} failed: ${pageErr.message}`);
+        }
+        cursor += perPage;
+      }
+
+      return makeJsonReply({ chapters: allChapters, total });
     } catch (err) {
       return errorReply(`Chapters error: ${err.message}`);
     }

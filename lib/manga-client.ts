@@ -1,6 +1,7 @@
 "use client";
 
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24h
+const PAGES_CACHE_TTL = 1 * 60 * 60 * 1000; // 1h
 
 function cacheKey(prefix: string, query: string): string {
   const safe = query
@@ -11,8 +12,8 @@ function cacheKey(prefix: string, query: string): string {
   return `yokai_manga:${prefix}:${safe}`;
 }
 
-function isFresh(timestamp: number): boolean {
-  return Date.now() - timestamp < CACHE_TTL;
+function isFresh(timestamp: number, ttl = CACHE_TTL): boolean {
+  return Date.now() - timestamp < ttl;
 }
 
 /** Base URL of the Mangapark fetcher (Render). Set NEXT_PUBLIC_MANGA_FETCHER_URL.
@@ -101,7 +102,7 @@ export async function fetchMangaChaptersClient(
 
   try {
     const res = await fetch(`${fetcherBase}/fetch?mode=chapters&slug=${encodeURIComponent(mangaId)}`, {
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(60000),
     });
     if (!res.ok) throw new Error(`Mangapark chapters ${res.status}`);
     const json = await res.json();
@@ -134,7 +135,7 @@ export async function fetchMangaPagesClient(
   if (cached) {
     try {
       const { ts, data } = JSON.parse(cached);
-      if (isFresh(ts)) return data as string[];
+      if (isFresh(ts, PAGES_CACHE_TTL)) return data as string[];
     } catch {}
   }
 
@@ -145,7 +146,7 @@ export async function fetchMangaPagesClient(
 
   try {
     const res = await fetch(`${fetcherBase}/fetch?mode=pages&slug=${encodeURIComponent(slug)}&chapter=${encodeURIComponent(chapterNum)}`, {
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) throw new Error(`Mangapark pages ${res.status}`);
     const json = await res.json();

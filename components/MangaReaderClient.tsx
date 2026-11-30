@@ -83,9 +83,9 @@ export default function MangaReaderClient({
     }
   }, [chapters, requestedChapter]);
 
-  // 4) Fetch page images from user's browser
+  // 4) Fetch page images from user's browser (parallel with manga search)
   useEffect(() => {
-    if (!manga || !requestedChapter) return;
+    if (!requestedChapter) return;
     const chapterId = `${slug}/en/chapter-${requestedChapter}`;
     let cancelled = false;
     ;(async () => {
@@ -96,7 +96,7 @@ export default function MangaReaderClient({
       }
     })();
     return () => { cancelled = true; };
-  }, [manga, requestedChapter]);
+  }, [slug, requestedChapter]);
 
   const chapter = currentIndex >= 0 && chapters[currentIndex]
     ? chapters[currentIndex]
