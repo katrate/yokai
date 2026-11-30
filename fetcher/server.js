@@ -167,6 +167,41 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Image proxy: fetch an image from Mangapark's CDN and serve it to the browser
+  // (the CDN is not Cloudflare-blocked like the main site)
+  if (path.startsWith("/img/")) {
+    const imageUrl = decodeURIComponent(path.slice(5));
+    if (!imageUrl) {
+      res.writeHead(400, { "Content-Type": "application/json", ...CORS_HEADERS });
+      res.end(JSON.stringify({ error: "No image URL" }));
+      return;
+    }
+    try {
+      const imgRes = await fetch(imageUrl, {
+        headers: { "User-Agent": UA },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!imgRes.ok) {
+        res.writeHead(imgRes.status, { "Content-Type": "text/plain" });
+        res.end(`Image fetch failed: ${imgRes.status}`);
+        return;
+      }
+      const imgBuf = await imgRes.arrayBuffer();
+      const ct = imgRes.headers.get("content-type") || "image/webp";
+      res.writeHead(200, {
+        "Content-Type": ct,
+        "Content-Length": String(imgBuf.byteLength),
+        "Cache-Control": "public, max-age=3600",
+        "Access-Control-Allow-Origin": "*",
+      });
+      res.end(Buffer.from(imgBuf));
+    } catch (err) {
+      res.writeHead(502, { "Content-Type": "text/plain" });
+      res.end(`Image proxy error: ${err.message}`);
+    }
+    return;
+  }
+
   // Debug: return raw Mangapark HTML for a given mode+params (for troubleshooting)
   if (path === "/debug" && req.method === "GET") {
     const mode = url.searchParams.get("mode") || "search";
