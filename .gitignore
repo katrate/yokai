@@ -1,0 +1,7 @@
+.vercel
+.env*
+node_modules
+.next
+*.js.map
+.DS_Store
+Thumbs.db
