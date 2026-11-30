@@ -167,6 +167,29 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Debug: return raw Mangapark HTML for a given mode+params (for troubleshooting)
+  if (path === "/debug" && req.method === "GET") {
+    const mode = url.searchParams.get("mode") || "search";
+    const q = url.searchParams.get("q") || "one+piece";
+    let targetUrl;
+    if (mode === "search") targetUrl = `${BASE}/search?q=${encodeURIComponent(q)}`;
+    else if (mode === "chapters") targetUrl = `${BASE}/manga/${encodeURIComponent(q)}/chapters?lang=EN&offset=0`;
+    else if (mode === "pages") targetUrl = `${BASE}/read/${encodeURIComponent(q)}/en/chapter-${url.searchParams.get("chapter")||"1"}`;
+    else targetUrl = `${BASE}/search?q=${encodeURIComponent(q)}`;
+    try {
+      const res2 = await mangaparkFetch(targetUrl, mode === "chapters" ? { "X-Requested-With": "XMLHttpRequest" } : {});
+      const html = await res2.text();
+      const isChallenge = html.includes("Just a moment") || html.includes("Attention Required");
+      const snippet = html.slice(0, 500).replace(/</g, "\u003c");
+      res.writeHead(200, { "Content-Type": "application/json", ...CORS_HEADERS });
+      res.end(JSON.stringify({ ok: !isChallenge, isChallenge, status: res2.status, len: html.length, snippet }));
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "application/json", ...CORS_HEADERS });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+    return;
+  }
+
   // Main fetch endpoint
   if (path === "/fetch" && req.method === "GET") {
     try {
