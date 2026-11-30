@@ -17,7 +17,7 @@ function isFresh(timestamp: number): boolean {
 
 /** Base URL of the Mangapark fetcher (Render). Set NEXT_PUBLIC_MANGA_FETCHER_URL.
  * Falls back to empty when not configured — manga features disabled. */
-function getFetcherBase(): string | null {
+export function getFetcherBase(): string | null {
   if (typeof window === "undefined") return null;
   return (window as any).__MANGA_FETCHER_URL || null;
 }
@@ -68,28 +68,34 @@ export async function fetchMangaSearchClient(
   }
 }
 
-/** Fetch chapter list via the Render fetcher. */
+/** Fetch chapter list via the Render fetcher. Returns { chapters, total }. */
 export async function fetchMangaChaptersClient(
   mangaId: string
-): Promise<
-  Array<{
+): Promise<{
+  chapters: Array<{
     id: string;
     chapterNumber: string;
     title: string;
     source: "mangapark";
-  }>
-> {
-  if (typeof window === "undefined") return [];
+  }>;
+  total: number;
+}> {
+  if (typeof window === "undefined") return { chapters: [], total: 0 };
 
   const fetcherBase = getFetcherBase();
-  if (!fetcherBase) return [];
+  if (!fetcherBase) return { chapters: [], total: 0 };
 
   const key = cacheKey("chapters", mangaId);
   const cached = localStorage.getItem(key);
   if (cached) {
     try {
-      const { ts, data } = JSON.parse(cached);
-      if (isFresh(ts)) return data as any;
+      const parsed = JSON.parse(cached);
+      if (parsed && typeof parsed.ts === "number" && isFresh(parsed.ts)) {
+        if (Array.isArray(parsed.data)) {
+          return { chapters: parsed.data as any, total: parsed.data.length };
+        }
+        return parsed.data as any;
+      }
     } catch {}
   }
 
@@ -99,16 +105,17 @@ export async function fetchMangaChaptersClient(
     });
     if (!res.ok) throw new Error(`Mangapark chapters ${res.status}`);
     const json = await res.json();
-    const results = (json.chapters || []) as any[];
-    if (results.length) {
+    const chapters = (json.chapters || []) as any[];
+    const total = typeof json.total === "number" ? json.total : chapters.length;
+    if (chapters.length) {
       try {
-        localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data: results }));
+        localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data: { chapters, total } }));
       } catch {}
     }
-    return results;
+    return { chapters, total };
   } catch (e) {
     console.warn("Mangapark chapters client error:", e);
-    return [];
+    return { chapters: [], total: 0 };
   }
 }
 

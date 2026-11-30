@@ -56,7 +56,7 @@ export default function MangaInfoContent({ slug }: MangaInfoContentProps) {
     let cancelled = false;
     ;(async () => {
       const client = await fetchMangaChaptersClient(manga.id);
-      if (!cancelled && client.length > 0) setClientChapters(client);
+      if (!cancelled && client.chapters.length > 0) setClientChapters(client.chapters);
     })();
     return () => { cancelled = true; };
   }, [manga]);
@@ -103,11 +103,14 @@ export default function MangaInfoContent({ slug }: MangaInfoContentProps) {
 
       <header className="border-b border-gray-800/80 bg-[#0c0e18]/90 backdrop-blur sticky top-0 z-50">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-          <Link
-            href="/"
-            className="text-2xl font-black tracking-tight bg-gradient-to-r from-purple-400 via-pink-400 to-indigo-400 bg-clip-text text-transparent"
-          >
-            YOKAI
+          <Link href="/" className="flex items-center gap-3">
+            <img
+              src="/yokai-brand.jpg"
+              alt="Yokai"
+              width={180}
+              height={48}
+              className="h-10 w-auto object-contain"
+            />
           </Link>
           <Link href="/" className="text-sm text-gray-400 hover:text-white transition">
             ← Back to search

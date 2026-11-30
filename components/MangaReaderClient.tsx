@@ -40,7 +40,7 @@ export default function MangaReaderClient({
   const [pages, setPages] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(-1);
   const [ready, setReady] = useState(false);
-
+  const [totalChapters, setTotalChapters] = useState(0);
 
 
   // 1) Search manga from user's browser
@@ -61,8 +61,9 @@ export default function MangaReaderClient({
     let cancelled = false;
     ;(async () => {
       const client = await fetchMangaChaptersClient(manga.id);
-      if (!cancelled && client.length > 0) {
-        setChapters(client);
+      if (!cancelled && client.chapters.length > 0) {
+        setChapters(client.chapters);
+        setTotalChapters(client.total);
       }
     })();
     return () => { cancelled = true; };
@@ -82,47 +83,55 @@ export default function MangaReaderClient({
     }
   }, [chapters, requestedChapter]);
 
-  // 4) Fetch pages for current chapter
+  // 4) Fetch page images from user's browser
   useEffect(() => {
-    if (currentIndex < 0 || !manga || chapters.length === 0) return;
-    const chapter = chapters[currentIndex];
-    if (!chapter) return;
+    if (!manga || !requestedChapter) return;
+    const chapterId = `${slug}/en/chapter-${requestedChapter}`;
     let cancelled = false;
     ;(async () => {
-      const client = await fetchMangaPagesClient(chapter.id);
+      const client = await fetchMangaPagesClient(chapterId);
       if (!cancelled && client.length > 0) {
         setPages(client);
         setReady(true);
       }
     })();
     return () => { cancelled = true; };
-  }, [currentIndex]);
+  }, [manga, requestedChapter]);
 
-  const chapter = currentIndex >= 0 ? chapters[currentIndex] : null;
-  const prevChapter = currentIndex > 0 ? chapters[currentIndex - 1] : null;
-  const nextChapter = currentIndex < chapters.length - 1 ? chapters[currentIndex + 1] : null;
+  const chapter = currentIndex >= 0 && chapters[currentIndex]
+    ? chapters[currentIndex]
+    : {
+        id: `${slug}/en/chapter-${requestedChapter}`,
+        chapterNumber: requestedChapter,
+        title: `Chapter ${requestedChapter}`,
+        source: "mangapark",
+      };
+  const prevVal = chapterValue(requestedChapter) > 1 ? chapterValue(requestedChapter) - 1 : 0;
+  const nextVal = chapterValue(requestedChapter) + 1;
+  const prevChapter = (currentIndex > 0 && chapters[currentIndex - 1])
+    || prevVal > 0
+      ? {
+          id: `${slug}/en/chapter-${String(prevVal)}`,
+          chapterNumber: String(prevVal),
+          title: `Chapter ${String(prevVal)}`,
+          source: "mangapark",
+        }
+      : null;
+  const nextChapter = (currentIndex < chapters.length - 1 && chapters[currentIndex + 1])
+    || nextVal > 0
+      ? {
+          id: `${slug}/en/chapter-${String(nextVal)}`,
+          chapterNumber: String(nextVal),
+          title: `Chapter ${String(nextVal)}`,
+          source: "mangapark",
+        }
+      : null;
 
   if (!manga) {
     return (
       <div className="py-20 text-center text-sm text-gray-400">
         <div className="w-10 h-10 border-2 border-pink-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
         Finding this manga…
-      </div>
-    );
-  }
-
-  if (currentIndex < 0 || !chapter) {
-    return (
-      <div className="py-20 text-center text-sm text-gray-400">
-        Chapter {requestedChapter} not found.
-        {chapters.length > 0 && (
-          <Link
-            href={`/manga/${slug}/read/${encodeURIComponent(chapters[0].chapterNumber)}`}
-            className="block mt-3 text-pink-400 hover:underline"
-          >
-            Start with Ch. {chapters[0].chapterNumber} →
-          </Link>
-        )}
       </div>
     );
   }
@@ -144,7 +153,7 @@ export default function MangaReaderClient({
             {chapter.title || `Chapter ${chapter.chapterNumber}`}
           </span>
           <span className="text-gray-500 shrink-0">
-            {currentIndex + 1}/{chapters.length}
+            {chapterValue(requestedChapter)}/{totalChapters || chapters.length}
           </span>
           <Link
             href={nextChapter ? `/manga/${slug}/read/${encodeURIComponent(nextChapter.chapterNumber)}` : "#"}
@@ -192,8 +201,8 @@ export default function MangaReaderClient({
             title: nextChapter.title,
             source: "mangapark",
           } : null}
-          totalChapters={chapters.length}
-          chapterIndex={currentIndex}
+          totalChapters={totalChapters || chapters.length}
+          chapterIndex={currentIndex >= 0 ? currentIndex : chapterValue(requestedChapter) - 1}
         />
       )}
 

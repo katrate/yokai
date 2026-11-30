@@ -138,8 +138,13 @@ export default function Home() {
       }
     } else {
       try {
-        const res = await fetch(`/api/mangapark?mode=search&q=${encodeURIComponent(query)}`).then(r => r.json());
-        setMangaResults(res.results || []);
+        const fetcherBase = (typeof window !== "undefined" ? (window as any).__MANGA_FETCHER_URL : null) || "";
+        if (!fetcherBase) {
+          setMangaResults([]);
+        } else {
+          const res = await fetch(`${fetcherBase}/fetch?mode=search&q=${encodeURIComponent(query)}`).then(r => r.json());
+          setMangaResults(res.results || []);
+        }
       } catch (err) {
         console.error(err);
       }
