@@ -82,7 +82,7 @@ function parseChapters(html) {
   const chapters = [];
   // <a href="/read/SLUG/en/chapter-N" title="Chapter N"> ... Chapter N: Title ...
   const re =
-    /<a href="\/read\/([^"]+)\/en\/chapter-([0-9]+)" title="Chapter ([0-9]+)">/g;
+    /<a\b[^>]*href="\/read\/([^"]+)\/en\/chapter-([0-9]+)"[^>]*title="Chapter ([0-9]+)"[^>]*>/gi;
   let m;
   while ((m = re.exec(html)) !== null) {
     const slug = m[1];
@@ -163,7 +163,9 @@ async function handleFetch(params) {
       const firstHtml = await firstRes.text();
       const { chapters: firstChapters, total } = parseChapters(firstHtml);
 
-      // Merge all pages until we have every chapter.
+      // Merge all pages until we have every chapter. Deduplicate by id so
+      // that a chapter appearing on more than one pagination page is kept once.
+      const seen = new Set(firstChapters.map(c => c.id));
       const allChapters = [...firstChapters];
       let cursor = perPage;
       while (cursor < Number(total)) {
@@ -174,7 +176,12 @@ async function handleFetch(params) {
           );
           const pageHtml = await pageRes.text();
           const { chapters: pageChapters } = parseChapters(pageHtml);
-          if (pageChapters.length) allChapters.push(...pageChapters);
+          for (const c of pageChapters) {
+            if (!seen.has(c.id)) {
+              seen.add(c.id);
+              allChapters.push(c);
+            }
+          }
         } catch (pageErr) {
           console.warn(`Mangapark chapters page offset=${cursor} failed: ${pageErr.message}`);
         }
