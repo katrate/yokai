@@ -21,22 +21,26 @@ function mangaparkFetch(url, extraHeaders) {
 
 function parseSearch(html) {
   const results = [];
-  const re = /<a href="\/manga\/([^"]+)"[^>]*>(?:[^<]*)<img[^>]*src="([^"]+)"[^>]*alt="([^"]*)"/g;
   const seen = new Set();
+
+  // Find each manga link and its cover img.
+  // Structure: <a href="/manga/SLUG" ... title="TITLE"><div><img src="COVER" alt="TITLE" ...></div></a>
+  const linkRe = /<a\b[^>]*href="\/manga\/([^"]+)"[^>]*title="([^"]+)"[^>]*>/gi;
   let m;
-  while ((m = re.exec(html)) !== null) {
+  while ((m = linkRe.exec(html)) !== null) {
     const slug = m[1];
-    const cover = m[2];
-    const title = m[3].replace(/\s+cover$/i, "").trim();
-    if (slug && title && !seen.has(slug)) {
+    const title = m[2].replace(/\s+cover$/i, "").trim();
+    if (!slug || !title || seen.has(slug)) continue;
+
+    // Look for the first <img src="..."> within ~2500 chars after the link
+    const after = html.slice(m.index, m.index + 2500);
+    const imgSrcRe = /<img\b[^>]*\bsrc="([^"]+\.(?:jpg|jpeg|png|webp))"/i;
+    const imgMatch = imgSrcRe.exec(after);
+    if (imgMatch) {
       seen.add(slug);
-      results.push({
-        id: slug,
-        slug,
-        title,
-        cover: cover.startsWith("http") ? cover : `https:${cover}`,
-        source: "mangapark",
-      });
+      let cover = imgMatch[1];
+      if (!cover.startsWith("http")) cover = `https:${cover}`;
+      results.push({ id: slug, slug, title, cover, source: "mangapark" });
     }
   }
   return results;
