@@ -4,6 +4,7 @@ const PORT = process.env.PORT || 3000;
 const BASE = "https://mangapark.cc";
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+const SCRAPFLY_KEY = process.env.SCRAPFLY_KEY;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -12,7 +13,32 @@ const CORS_HEADERS = {
   "Content-Type": "application/json",
 };
 
-function mangaparkFetch(url, extraHeaders) {
+/** Fetch a URL via ScrapFly (residential proxy, bypasses Cloudflare).
+ * Falls back to direct fetch if SCRAPFLY_KEY is not set. */
+async function scrape(url, extraHeaders) {
+  if (SCRAPFLY_KEY) {
+    const params = new URLSearchParams({
+      key: SCRAPFLY_KEY,
+      url,
+      proxy_pool: "residential_safe",
+      country: "US",
+    });
+    if (extraHeaders) {
+      for (const [k, v] of Object.entries(extraHeaders)) {
+        params.append(`headers[${k}]`, v);
+      }
+    }
+    const res = await fetch(`https://api.scrapfly.io/scrape?${params}`, {
+      signal: AbortSignal.timeout(30000),
+    });
+    const data = await res.json();
+    if (data.log && data.log.content) {
+      return new Response(data.log.content, { status: 200 });
+    }
+    if (data.error) throw new Error(`ScrapFly: ${data.error.message || data.error}`);
+    throw new Error(`ScrapFly unexpected response: ${JSON.stringify(data).slice(0, 200)}`);
+  }
+  // Direct fetch fallback (will be Cloudflare-blocked from datacenter IPs)
   return fetch(url, {
     headers: { Accept: "text/html", "User-Agent": UA, ...extraHeaders },
     signal: AbortSignal.timeout(20000),
@@ -103,7 +129,8 @@ async function handleFetch(params) {
     const q = params.get("q") || "";
     if (!q.trim()) return makeJsonReply({ results: [] });
     try {
-      const html = await mangaparkFetch(`${BASE}/search?q=${encodeURIComponent(q.trim())}`).then((r) => r.text());
+      const res = await scrape(`${BASE}/search?q=${encodeURIComponent(q.trim())}`);
+      const html = await res.text();
       return makeJsonReply({ results: parseSearch(html) });
     } catch (err) {
       return errorReply(`Search error: ${err.message}`);
@@ -114,10 +141,11 @@ async function handleFetch(params) {
     const slug = params.get("slug") || mangaSlug(params.get("title") || "");
     if (!slug) return makeJsonReply({ chapters: [], total: "0" });
     try {
-      const html = await mangaparkFetch(
+      const res = await scrape(
         `${BASE}/manga/${slug}/chapters?lang=EN&offset=0`,
-        { "X-Requested-With": "XMLHttpRequest" }
-      ).then((r) => r.text());
+        { "X-Requested-With": "XMLHttpRequest", Accept: "text/html" }
+      );
+      const html = await res.text();
       const { chapters, total } = parseChapters(html);
       return makeJsonReply({ chapters, total });
     } catch (err) {
@@ -130,7 +158,8 @@ async function handleFetch(params) {
     const chapter = params.get("chapter") || "1";
     if (!slug || !chapter) return makeJsonReply({ pages: [] });
     try {
-      const html = await mangaparkFetch(`${BASE}/read/${slug}/en/chapter-${chapter}`).then((r) => r.text());
+      const res = await scrape(`${BASE}/read/${slug}/en/chapter-${chapter}`);
+      const html = await res.text();
       return makeJsonReply({ pages: parsePages(html) });
     } catch (err) {
       return errorReply(`Pages error: ${err.message}`);
@@ -202,28 +231,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // Debug: return raw Mangapark HTML for a given mode+params (for troubleshooting)
-  if (path === "/debug" && req.method === "GET") {
-    const mode = url.searchParams.get("mode") || "search";
-    const q = url.searchParams.get("q") || "one+piece";
-    let targetUrl;
-    if (mode === "search") targetUrl = `${BASE}/search?q=${encodeURIComponent(q)}`;
-    else if (mode === "chapters") targetUrl = `${BASE}/manga/${encodeURIComponent(q)}/chapters?lang=EN&offset=0`;
-    else if (mode === "pages") targetUrl = `${BASE}/read/${encodeURIComponent(q)}/en/chapter-${url.searchParams.get("chapter")||"1"}`;
-    else targetUrl = `${BASE}/search?q=${encodeURIComponent(q)}`;
-    try {
-      const res2 = await mangaparkFetch(targetUrl, mode === "chapters" ? { "X-Requested-With": "XMLHttpRequest" } : {});
-      const html = await res2.text();
-      const isChallenge = html.includes("Just a moment") || html.includes("Attention Required");
-      const snippet = html.slice(0, 500).replace(/</g, "\u003c");
-      res.writeHead(200, { "Content-Type": "application/json", ...CORS_HEADERS });
-      res.end(JSON.stringify({ ok: !isChallenge, isChallenge, status: res2.status, len: html.length, snippet }));
-    } catch (err) {
-      res.writeHead(500, { "Content-Type": "application/json", ...CORS_HEADERS });
-      res.end(JSON.stringify({ error: err.message }));
-    }
-    return;
-  }
+
 
   // Main fetch endpoint
   if (path === "/fetch" && req.method === "GET") {
