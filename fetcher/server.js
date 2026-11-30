@@ -32,10 +32,16 @@ async function scrape(url, extraHeaders) {
       signal: AbortSignal.timeout(30000),
     });
     const data = await res.json();
-    if (data.log && data.log.content) {
-      return new Response(data.log.content, { status: 200 });
+    const result = data.result;
+    if (result && result.content && result.success) {
+      const body = result.content;
+      const ct = result.content_type || "text/html";
+      return new Response(body, { status: result.status_code || 200, headers: { "Content-Type": ct } });
     }
-    if (data.error) throw new Error(`ScrapFly: ${data.error.message || data.error}`);
+    if (result && result.error) {
+      const err = result.error;
+      throw new Error(`ScrapFly ${err.code || "error"}: ${err.message || JSON.stringify(err)}`);
+    }
     throw new Error(`ScrapFly unexpected response: ${JSON.stringify(data).slice(0, 200)}`);
   }
   // Direct fetch fallback (will be Cloudflare-blocked from datacenter IPs)
