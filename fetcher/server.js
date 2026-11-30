@@ -80,16 +80,21 @@ function parseSearch(html) {
 
 function parseChapters(html) {
   const chapters = [];
+  // <a href="/read/SLUG/en/chapter-N" title="Chapter N"> ... Chapter N: Title ...
   const re =
-    /<a href="\/read\/([^"]+)\/en\/chapter-([0-9]+)" title="Chapter ([0-9]+): ([^"]*)">/g;
+    /<a href="\/read\/([^"]+)\/en\/chapter-([0-9]+)" title="Chapter ([0-9]+)">/g;
   let m;
   while ((m = re.exec(html)) !== null) {
     const slug = m[1];
     const num = m[2];
+    // Extract title from text content after the <a> tag: "Chapter N: Title"
+    const after = html.slice(m.index, m.index + 400);
+    const titleMatch = after.match(/Chapter\s+${num}:\s*([^<]+)/);
+    const title = titleMatch ? `Chapter ${num}: ${titleMatch[1].trim()}` : `Chapter ${num}`;
     chapters.push({
       id: `${slug}/en/chapter-${num}`,
       chapterNumber: num,
-      title: `Chapter ${num}: ${m[4].trim()}`,
+      title,
       source: "mangapark",
     });
   }
