@@ -198,10 +198,23 @@ async function handleFetch(params) {
     const slug = params.get("slug") || mangaSlug(params.get("title") || "");
     const chapter = params.get("chapter") || "1";
     if (!slug || !chapter) return makeJsonReply({ pages: [] });
+    const chapterId = `${slug}/en/chapter-${chapter}`;
     try {
-      const res = await scrape(`${BASE}/read/${slug}/en/chapter-${chapter}`);
+      const res = await scrape(`${BASE}/read/${chapterId}`);
       const html = await res.text();
-      return makeJsonReply({ pages: parsePages(html) });
+      const urls = parsePages(html);
+      if (!urls.length) {
+        // Mangapark sometimes returns the page shell without images on the
+        // first scrape (JS-rendered or rate-limited). Retry once; if still
+        // empty, return whatever we got so the client shows an empty state.
+        try {
+          const res2 = await scrape(`${BASE}/read/${chapterId}`);
+          const html2 = await res2.text();
+          const urls2 = parsePages(html2);
+          if (urls2.length) return makeJsonReply({ pages: urls2 });
+        } catch {}
+      }
+      return makeJsonReply({ pages: urls });
     } catch (err) {
       return errorReply(`Pages error: ${err.message}`);
     }
