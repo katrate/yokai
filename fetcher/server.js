@@ -104,15 +104,54 @@ function parseChapters(html) {
 
 function parsePages(html) {
   const urls = [];
-  const re = /<img[^>]*src="(https?:\/\/[^"]+\.webp)"/g;
+
+  // Mangapark serves reader pages in two shapes:
+  // 1) <img src="...webp"> for each page (older chapters / shell)
+  // 2) <link rel="preload" as="image" href="...jpg"> for each page (newer
+  //    chapters, JS-rendered; images are .jpg not .webp, one per page)
+  //    plus sometimes an <img src=".../0001.jpg"> for the first page.
+  // We collect both and dedupe by URL so whichever shape the page uses,
+  // we get every page image.
+
+  // img src= ...webp (legacy)
+  const webpRe = /<img[^>]*\bsrc="(https?:\/\/[^"]+\.webp)"/g;
   let m;
-  while ((m = re.exec(html)) !== null) {
+  while ((m = webpRe.exec(html)) !== null) {
     const u = m[1];
     if (!u.includes("logo") && !u.includes("brand") && !u.includes("avatar") && !u.includes("icon")) {
       urls.push(u);
     }
   }
-  return urls;
+
+  // preload link href=...jpg (newer chapters: one per page, .jpg, not .webp)
+  const preloadRe = /<link\b[^>]*rel="preload"[^>]*as="image"[^>]*href="(https?:\/\/[^"]+\.jpg)"/g;
+  while ((m = preloadRe.exec(html)) !== null) {
+    const u = m[1];
+    if (!u.includes("logo") && !u.includes("brand") && !u.includes("avatar") && !u.includes("icon")) {
+      urls.push(u);
+    }
+  }
+
+  // also catch <img src=".../0001.jpg"> style chapter pages (jpg, not webp)
+  // that aren't already covered by the preload list.
+  const imgJpgRe = /<img[^>]*\bsrc="(https?:\/\/[^"]+\/[0-9]+\.jpg)"/g;
+  while ((m = imgJpgRe.exec(html)) !== null) {
+    const u = m[1];
+    if (!u.includes("logo") && !u.includes("brand") && !u.includes("avatar") && !u.includes("icon")) {
+      urls.push(u);
+    }
+  }
+
+  // dedupe, preserve order of first appearance
+  const seen = new Set();
+  const out = [];
+  for (const u of urls) {
+    if (!seen.has(u)) {
+      seen.add(u);
+      out.push(u);
+    }
+  }
+  return out;
 }
 
 function mangaSlug(title) {
